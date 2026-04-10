@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google Sheets 運算子大挑戰</title>
+    <style>
+        :root {
+            --primary-color: #0F9D58;
+            --secondary-color: #4285F4;
+            --bg-color: #f5f5f5;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        #game-container {
+            background: white;
+            padding: 2rem;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            width: 90%;
+            max-width: 500px;
+            text-align: center;
+        }
+        h1 { color: var(--primary-color); margin-bottom: 1rem; }
+        .stats { display: flex; justify-content: space-between; margin-bottom: 1rem; font-weight: bold; }
+        #question-box { font-size: 1.2rem; margin: 1.5rem 0; min-height: 60px; }
+        input[type="text"] {
+            width: 80%;
+            padding: 10px;
+            font-size: 1rem;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            margin-bottom: 1rem;
+        }
+        button {
+            background-color: var(--secondary-color);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 1rem;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        button:hover { opacity: 0.8; }
+        #feedback { margin-top: 1rem; font-weight: bold; height: 24px; }
+        .hidden { display: none; }
+        .result-screen h2 { color: var(--secondary-color); }
+        .slang { font-size: 1.5rem; color: #e91e63; margin: 1rem 0; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <h1>GOOGLE試算表 運算子挑戰</h1>
+    
+    <div id="quiz-ui">
+        <div class="stats">
+            <span>進度: <span id="current-idx">1</span>/10</span>
+            <span>得分: <span id="score">0</span></span>
+        </div>
+        <div id="question-box">載入中...</div>
+        <input type="text" id="answer-input" placeholder="輸入符號或答案..." autocomplete="off">
+        <br>
+        <button onclick="submitAnswer()">提交答案</button>
+        <div id="feedback"></div>
+        <p style="font-size: 0.8rem; color: #666;">剩餘嘗試機會：<span id="attempts">3</span></p>
+    </div>
+
+    <div id="result-ui" class="hidden">
+        <h2>挑戰結束！</h2>
+        <p>最終得分：<span id="final-score">0</span> / 300</p>
+        <div id="slang-feedback" class="slang"></div>
+        <button onclick="location.reload()">再玩一次</button>
+    </div>
+</div>
+
+<script>
+    // 題庫：共 30 題
+    const allQuestions = [
+        { q: "在 GS 中，用什麼符號開始一個公式？", a: "=" },
+        { q: "加法運算子是什麼？", a: "+" },
+        { q: "減法運算子是什麼？", a: "-" },
+        { q: "乘法運算子是什麼？", a: "*" },
+        { q: "除法運算子是什麼？", a: "/" },
+        { q: "次方的運算符號是什麼？", a: "^" },
+        { q: "串接兩個文字字串的符號是什麼？", a: "&" },
+        { q: "不等於的比較運算子是什麼？", a: "<>" },
+        { q: "大於或等於的比較運算子是什麼？", a: ">=" },
+        { q: "小於或等於的比較運算子是什麼？", a: "<=" },
+        { q: "定義絕對參照（固定欄列）的符號是什麼？", a: "$" },
+        { q: "定義儲存格範圍（如 A1 到 A10）的符號？", a: ":" },
+        { q: "公式中用於分隔參數的符號（常見）？", a: "," },
+        { q: "將數值轉換為百分比的符號？", a: "%" },
+        { q: "公式：=5+2*3 的結果是？", a: "11" },
+        { q: "公式：=(5+2)*3 的結果是？", a: "21" },
+        { q: "公式：=10/2-1 的結果是？", a: "4" },
+        { q: "公式：=2^3 的結果是？", a: "8" },
+        { q: "公式：=\"Hi\"&\"!\" 的結果是？", a: "Hi!" },
+        { q: "判斷 5 是否大於 3 的公式？", a: "5>3" },
+        { q: "公式：=100*10% 的結果是？", a: "10" },
+        { q: "如果要固定第三列，符號應放在 3 前面，即？", a: "$3" },
+        { q: "公式：=10<>5 的結果是 TRUE 還是 FALSE？", a: "TRUE" },
+        { q: "公式：=3+4*0 的結果是？", a: "3" },
+        { q: "在公式中包圍文字內容（字串）的符號？", a: "\"" },
+        { q: "公式：=8/4/2 的結果是？", a: "1" },
+        { q: "公式：=2+3&4 的結果（字串）是？", a: "54" },
+        { q: "公式：=-(5-10) 的結果是？", a: "5" },
+        { q: "公式：=10/0 會產生什麼錯誤？", a: "#DIV/0!" },
+        { q: "公式：=SQRT(16) 的結果是？", a: "4" }
+    ];
+
+    let gameQuestions = [];
+    let currentIdx = 0;
+    let score = 0;
+    let attempts = 3;
+
+    // 初始化：隨機挑選 10 題
+    function initGame() {
+        gameQuestions = allQuestions.sort(() => 0.5 - Math.random()).slice(0, 10);
+        showQuestion();
+    }
+
+    function showQuestion() {
+        if (currentIdx < 10) {
+            document.getElementById('question-box').innerText = gameQuestions[currentIdx].q;
+            document.getElementById('current-idx').innerText = currentIdx + 1;
+            document.getElementById('attempts').innerText = attempts;
+            document.getElementById('answer-input').value = '';
+            document.getElementById('feedback').innerText = '';
+        } else {
+            showEndScreen();
+        }
+    }
+
+    function submitAnswer() {
+        const userAns = document.getElementById('answer-input').value.trim().toUpperCase();
+        const correctAns = gameQuestions[currentIdx].a.toUpperCase();
+
+        if (userAns === correctAns) {
+            // 答對邏輯
+            let points = 0;
+            if (attempts === 3) points = 30;
+            else if (attempts === 2) points = 20;
+            else if (attempts === 1) points = 10;
+            
+            score += points;
+            document.getElementById('score').innerText = score;
+            nextQuestion("恭喜答對！+" + points);
+        } else {
+            // 答錯邏輯
+            attempts--;
+            if (attempts > 0) {
+                document.getElementById('feedback').innerText = "答錯囉，再試一次！";
+                document.getElementById('attempts').innerText = attempts;
+            } else {
+                score -= 10;
+                document.getElementById('score').innerText = score;
+                nextQuestion("三次都錯，扣10分。正確答案是：" + correctAns);
+            }
+        }
+    }
+
+    function nextQuestion(msg) {
+        alert(msg);
+        currentIdx++;
+        attempts = 3;
+        showQuestion();
+    }
+
+    function showEndScreen() {
+        document.getElementById('quiz-ui').classList.add('hidden');
+        document.getElementById('result-ui').classList.remove('hidden');
+        document.getElementById('final-score').innerText = score;
+
+        let slang = "";
+        if (score === 300) {
+            slang = "「YYDS！這操作簡直 6 翻了，你是 Excel 本 E 吧？」";
+        } else if (score >= 200) {
+            slang = "「針不戳！這波操作泰褲辣，簡直是辦公室錦鯉！」";
+        } else if (score >= 100) {
+            slang = "「可以可以，你有兩把刷子喔，支棱起來了！」";
+        } else if (score > 0) {
+            slang = "「芭比 Q 了吧？雖然有點破防，但奧利給，下次一定行！」";
+        } else {
+            slang = "「笑不活了...這波是純純的瑞思拜，回頭再練練吧！」";
+        }
+        document.getElementById('slang-feedback').innerText = slang;
+    }
+
+    // 監聽 Enter 鍵
+    document.getElementById('answer-input').addEventListener('keypress', function (e) {
+        if (e.key === 'Enter') submitAnswer();
+    });
+
+    initGame();
+</script>
+
+</body>
+</html>
